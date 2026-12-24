@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SAMOS</string>
+    <string name="boot_title">Starting One UI 9.0</string>
+    <string name="boot_cancel">Cancel</string>
+    <string name="boot_close">Close</string>
+    <string name="boot_no_image">No guest system image installed yet.</string>
+    <string name="boot_setup">Set up guest image</string>
+    <string name="setup_title">Set up the guest system</string>
+    <string name="setup_subtitle">SAMOS runs an unmodified Samsung One UI 9.0 (Galaxy S23, Android 16) guest inside the app. Choose how to obtain the guest system image. The pipeline is firmware-swappable, so the official Samsung image drops in later.</string>
+    <string name="setup_bundled">Use bundled test image</string>
+    <string name="setup_download">Download from URL</string>
+    <string name="setup_url_hint">Guest system image URL (.zip image)</string>
+    <string name="setup_skip">Skip for now</string>
+    <string name="drawer_search_hint">Search apps</string>
+    <string name="app_info">App info</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="guest_start">Start One UI</string>
+    <string name="guest_exit">Back to home</string>
+    <string name="guest_status_running">One UI 9.0 — guest running</string>
+    <string name="settings_title">SAMOS Settings</string>
+    <string name="section_appearance">Appearance</string>
+    <string name="dark_follow_system">Follow system</string>
+    <string name="dark_on">Dark</string>
+    <string name="dark_off">Light</string>
+    <string name="section_wallpaper">Wallpaper</string>
+    <string name="section_grid">Home screen grid</string>
+    <string name="grid_4">4 columns</string>
+    <string name="grid_5">5 columns</string>
+    <string name="section_about">About</string>
+    <string name="about_text">SAMOS v0.1-beta (versionCode 1)\nAn original GPL-3.0 app that runs the Samsung One UI 9.0 guest (Galaxy S23, Android 16) inside the app, targeting the Xiaomi Pad 6. Written completely from scratch — no code from iDroid/Ridroid or any other project.</string>
+    <string name="open_license">Open GPL-3.0 license</string>
+    <string name="toast_wallpaper">Wallpaper applied</string>
+</resources>

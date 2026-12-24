@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="samos_bg">#0B1017</color>
+    <color name="accent">#1259C3</color>
+    <color name="boot_bg">#06090F</color>
+    <color name="boot_title">#FFFFFF</color>
+    <color name="boot_stage">#9AA7B5</color>
+    <color name="ic_launcher_bg">#1259C3</color>
+    <color name="guest_console_bg">#0B0E14</color>
+</resources>

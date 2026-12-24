@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="@color/boot_bg">
+
+    <com.samos.app.ProgressRingView
+        android:id="@+id/boot_ring"
+        android:layout_width="104dp"
+        android:layout_height="104dp"/>
+
+    <TextView
+        android:id="@+id/boot_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:text="@string/boot_title"
+        android:textColor="@color/boot_title"
+        android:textSize="24sp"/>
+
+    <TextView
+        android:id="@+id/boot_stage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="center"
+        android:paddingLeft="24dp"
+        android:paddingRight="24dp"
+        android:textColor="@color/boot_stage"
+        android:textSize="14sp"/>
+
+    <Button
+        android:id="@+id/boot_action"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="40dp"
+        android:text="@string/boot_cancel"/>
+</LinearLayout>
