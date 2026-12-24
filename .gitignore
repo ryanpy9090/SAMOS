@@ -1,1 +1,5 @@
 build/
+scripts/rootfs/
+scripts/guest-runner
+scripts/boot.log
+*.idsig

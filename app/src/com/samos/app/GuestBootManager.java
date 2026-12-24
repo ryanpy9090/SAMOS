@@ -100,13 +100,22 @@ public final class GuestBootManager {
         });
     }
 
+    /** Extracts the bundled guest image, then boots it (listener kept until boot ends). */
+    public void installAndBoot(Listener l) {
+        runAcquire(l, () -> {
+            File tmp = new File(ctx.getCacheDir(), "samos-guest.zip");
+            copyAsset("guest/oneui-image.zip", tmp);
+            extract(tmp, guestRoot());
+        }, true);
+    }
+
     /** Extracts the small test image bundled in the APK assets. */
     public void acquireBundledImage(Listener l) {
         runAcquire(l, () -> {
             File tmp = new File(ctx.getCacheDir(), "samos-guest.zip");
             copyAsset("guest/test-image.zip", tmp);
             extract(tmp, guestRoot());
-        });
+        }, false);
     }
 
     /** Downloads a guest system image (.zip) from an HTTPS URL and installs it. */
@@ -118,64 +127,79 @@ public final class GuestBootManager {
             File tmp = new File(ctx.getCacheDir(), "samos-guest.zip");
             download(url, tmp);
             extract(tmp, guestRoot());
-        });
+        }, false);
     }
 
-    private void runAcquire(Listener l, Job job) {
+    private void runAcquire(Listener l, Job job, boolean bootAfter) {
         if (l != null) listeners.add(l);
-        notifyListeners(STATE_BOOTING, "Fetching guest image\u2026", 5);
+        notifyListeners(STATE_BOOTING, "Installing bundled guest image\u2026", 5);
         new Thread(() -> {
             try {
                 job.run();
                 readManifest();
                 state = STATE_READY;
                 notifyListeners(STATE_READY, "Guest image ready", 100);
+                if (bootAfter) {
+                    bootInternal();
+                }
             } catch (Throwable t) {
                 Log.w("SAMOS", "image setup failed", t);
                 state = STATE_FAILED;
                 notifyListeners(STATE_FAILED, "Image setup failed: " + t.getMessage(), 100);
             } finally {
-                if (l != null) listeners.remove(l);
+                if (l != null && !bootAfter) listeners.remove(l);
             }
         }, "samos-acquire").start();
     }
 
-    /** Boots the guest via the original native ptrace container. Blocks on a worker thread. */
+    /** Boots the guest via the original native ptrace container. Blocks on a worker thread.
+     * The guest system now runs indefinitely (it is a full UI system), so STATE_RUNNING is
+     * notified before the (blocking) container call and the guest framebuffer file signals
+     * liveness to the host display. */
     public void boot() {
         if (!hasImage()) {
             state = STATE_FAILED;
             notifyListeners(STATE_FAILED, "No guest image installed", 100);
             return;
         }
-        if (state == STATE_BOOTING) {
-            return; // a boot is already in progress; ignore duplicate triggers
+        if (state == STATE_BOOTING || state == STATE_RUNNING) {
+            return; // a boot is already in progress or the guest is alive
         }
         state = STATE_BOOTING;
-        notifyListeners(STATE_BOOTING, "Starting One UI 9.0", 10);
-        new Thread(() -> {
-            try {
-                readManifest();
-                File log = new File(ctx.getFilesDir(), "guest/boot.log");
-                File root = guestRoot();
-                String initAbs = initPath.startsWith("/")
-                        ? root.getAbsolutePath() + initPath
-                        : new File(root, initPath).getAbsolutePath();
-                notifyListeners(STATE_BOOTING, "Launching guest init: " + initPath, 30);
-                int rc = GuestRunner.nativeBoot(root.getAbsolutePath(), initAbs,
-                        log.getAbsolutePath());
-                if (rc == 0) {
-                    state = STATE_RUNNING;
-                    notifyListeners(STATE_RUNNING, "One UI 9.0 guest is up", 100);
-                } else {
-                    state = STATE_FAILED;
-                    notifyListeners(STATE_FAILED, "Guest exited with code " + rc, 100);
-                }
-            } catch (Throwable t) {
-                Log.w("SAMOS", "boot failed", t);
-                state = STATE_FAILED;
-                notifyListeners(STATE_FAILED, "Boot failed: " + t, 100);
-            }
-        }, "samos-boot").start();
+        new Thread(this::bootInternal, "samos-boot").start();
+    }
+
+    private void bootInternal() {
+        try {
+            readManifest();
+            File log = new File(ctx.getFilesDir(), "guest/boot.log");
+            File root = guestRoot();
+            String initAbs = initPath.startsWith("/")
+                    ? root.getAbsolutePath() + initPath
+                    : new File(root, initPath).getAbsolutePath();
+            notifyListeners(STATE_BOOTING, "Launching guest init: " + initPath, 30);
+            state = STATE_RUNNING;
+            notifyListeners(STATE_RUNNING, "One UI 9.0 guest is starting", 45);
+            int rc = GuestRunner.nativeBoot(root.getAbsolutePath(), initAbs,
+                    log.getAbsolutePath());
+            // The guest runs forever; any return means the session ended.
+            state = STATE_FAILED;
+            notifyListeners(STATE_FAILED, "Guest session ended (code " + rc + ")", 100);
+        } catch (Throwable t) {
+            Log.w("SAMOS", "boot failed", t);
+            state = STATE_FAILED;
+            notifyListeners(STATE_FAILED, "Boot failed: " + t, 100);
+        }
+    }
+
+    /** Guest shared framebuffer file (created by the guest inside its rootfs). */
+    public File fbFile() {
+        return new File(guestRoot(), "dev/fb0");
+    }
+
+    /** Guest touch input file (created by the guest inside its rootfs). */
+    public File touchFile() {
+        return new File(guestRoot(), "dev/input/touch");
     }
 
     /** Returns the tail of the guest boot log (live guest output). */

@@ -61,8 +61,11 @@ public class LauncherActivity extends SamosActivity {
         super.onResume();
         applyWallpaper();
         buildHome();
-        if (!prefs.setupDone()) {
-            startActivity(new Intent(this, SetupActivity.class));
+        // First run: no guest image yet — auto-install and boot the bundled
+        // One UI 9.0 guest (replaces the old manual setup/download flow).
+        GuestBootManager gb = GuestBootManager.get(this);
+        if (!gb.hasImage() && gb.getState() == GuestBootManager.STATE_NO_IMAGE) {
+            startActivity(new Intent(this, BootActivity.class));
         }
     }
 

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.samos.app"
-    android:versionCode="1"
-    android:versionName="0.1-beta">
+    android:versionCode="2"
+    android:versionName="0.1.1-beta">
 
     <!-- targetSdk stays 28 on purpose: Android 10+ (untrusted_app_29+) SELinux policy
          blocks exec() of binaries inside the app home directory for targetSdk 29+,
@@ -40,7 +40,6 @@
             </intent-filter>
         </activity>
 
-        <activity android:name="com.samos.app.SetupActivity" android:exported="false"/>
         <activity android:name="com.samos.app.BootActivity" android:exported="false"/>
         <activity android:name="com.samos.app.GuestDisplayActivity"
             android:exported="false" android:launchMode="singleTask"/>

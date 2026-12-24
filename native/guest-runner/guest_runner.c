@@ -8,7 +8,9 @@
  *
  * aarch64 only (primary target: Xiaomi Pad 6, Snapdragon 870).
  */
+#ifndef RUNNER_STANDALONE
 #include <jni.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,12 +24,20 @@
 #include <linux/ptrace.h>
 #include <linux/elf.h>
 #include <asm/ptrace.h>
+#ifdef __x86_64__
+#include <sys/user.h>
+#endif
 
 #ifndef NT_PRSTATUS
 #define NT_PRSTATUS 1
 #endif
 
-/* aarch64 syscall numbers */
+/*
+ * aarch64 syscall numbers (primary target). x86_64 numbers are provided so
+ * the same container can be built and verified on a Linux x86_64 host
+ * (WSL) against an x86_64 guest build; the aarch64 path is unchanged.
+ */
+#ifdef __aarch64__
 #define SC_FACCESSAT    48
 #define SC_OPENAT       56
 #define SC_READLINKAT   78
@@ -35,8 +45,35 @@
 #define SC_EXECVE       221
 #define SC_STATX        291
 #define SC_FACCESSAT2   439
-
 typedef struct user_pt_regs guest_regs;
+#define G_NR(r)   ((long)(r)->regs[8])
+#define G_SP(r)   ((r)->sp)
+#define G_ARG(r, i) ((r)->regs[i])
+#define G_SET_ARG(r, i, v) ((r)->regs[i] = (v))
+#else
+#define SC_FACCESSAT    269
+#define SC_OPENAT       257
+#define SC_READLINKAT   267
+#define SC_NEWFSTATAT   262
+#define SC_EXECVE       59
+#define SC_STATX        332
+#define SC_FACCESSAT2   439
+typedef struct user_regs_struct guest_regs;
+#define G_NR(r)   ((long)(r)->orig_rax)
+#define G_SP(r)   ((r)->rsp)
+static unsigned long *g_argp(guest_regs *r, int i) {
+    switch (i) {
+        case 0: return &r->rdi;
+        case 1: return &r->rsi;
+        case 2: return &r->rdx;
+        case 3: return &r->r10;
+        case 4: return &r->r8;
+        default: return &r->r9;
+    }
+}
+#define G_ARG(r, i) (*g_argp(r, i))
+#define G_SET_ARG(r, i, v) (*g_argp(r, i) = (v))
+#endif
 
 static char g_rootfs[1024];
 
@@ -113,7 +150,7 @@ struct patch_state {
 
 /* Rewrites the path argument of path-taking syscalls onto spare child stack space. */
 static void patch_path_syscall(pid_t pid, guest_regs *r, struct patch_state *p) {
-    long nr = (long)r->regs[8];
+    long nr = G_NR(r);
     int idx;
     switch (nr) {
         case SC_OPENAT:
@@ -130,14 +167,14 @@ static void patch_path_syscall(pid_t pid, guest_regs *r, struct patch_state *p) 
         default:
             return;
     }
-    unsigned long path_addr = r->regs[idx];
+    unsigned long path_addr = G_ARG(r, idx);
     char tmp[1024];
     if (read_child_string(pid, path_addr, tmp, sizeof(tmp)) != 0) return;
     if (tmp[0] != '/') return;
     char *translated = translate_path(tmp);
     if (translated == NULL) return;
     size_t len = strlen(translated) + 1;
-    unsigned long new_sp = (r->sp - (len + 64UL)) & ~0xFUL;
+    unsigned long new_sp = (G_SP(r) - (len + 64UL)) & ~0xFUL;
     if (write_child_mem(pid, new_sp, translated, len) != 0) {
         free(translated);
         return;
@@ -145,10 +182,10 @@ static void patch_path_syscall(pid_t pid, guest_regs *r, struct patch_state *p) 
     p->valid = 1;
     p->is_execve = (nr == SC_EXECVE);
     p->arg_index = idx;
-    p->saved_sp = r->sp;
+    p->saved_sp = G_SP(r);
     p->saved_arg = path_addr;
-    r->sp = new_sp;
-    r->regs[idx] = new_sp;
+    G_SP(r) = new_sp;
+    G_SET_ARG(r, idx, new_sp);
     set_regs(pid, r);
     free(translated);
 }
@@ -220,14 +257,14 @@ static int run_guest(const char *rootfs, const char *init_path, const char *log_
                 in_syscall = 1;
             } else {
                 if (patch.valid) {
-                    long retval = (long)regs.regs[0];
+                    long retval = (long)G_ARG(&regs, 0);
                     /* After a successful execve the kernel switched images: the
                      * entry registers captured at syscall-entry belong to the OLD
                      * image, and restoring them would clobber the NEW image's
                      * entry sp/arg. Restore only when staying in the same image. */
                     if (!(patch.is_execve && retval >= 0)) {
-                        regs.sp = patch.saved_sp;
-                        regs.regs[patch.arg_index] = patch.saved_arg;
+                        G_SP(&regs) = patch.saved_sp;
+                        G_SET_ARG(&regs, patch.arg_index, patch.saved_arg);
                         set_regs(pid, &regs);
                     }
                     patch.valid = 0;
@@ -243,6 +280,7 @@ static int run_guest(const char *rootfs, const char *init_path, const char *log_
     return result;
 }
 
+#ifndef RUNNER_STANDALONE
 JNIEXPORT jint JNICALL
 Java_com_samos_app_GuestRunner_nativeBoot(JNIEnv *env, jclass clazz,
                                           jstring jrootfs, jstring jinit, jstring jlog) {
@@ -261,5 +299,19 @@ JNIEXPORT jstring JNICALL
 Java_com_samos_app_GuestRunner_nativeVersion(JNIEnv *env, jclass clazz) {
     (void)clazz;
     return (*env)->NewStringUTF(env,
-        "samos-guest-runner/0.1-beta (original ptrace container; no external code)");
+        "samos-guest-runner/0.1.1-beta (original ptrace container; no external code)");
 }
+#endif /* !RUNNER_STANDALONE */
+
+#ifdef RUNNER_STANDALONE
+/* Host-side test entry point (not compiled into the APK): boots a rootfs. */
+int main(int argc, char **argv) {
+    if (argc < 4) {
+        fprintf(stderr, "usage: %s <rootfs> <init-abs-path> <log-path>\n", argv[0]);
+        return 2;
+    }
+    int rc = run_guest(argv[1], argv[2], argv[3]);
+    printf("samos guest-runner: guest exited rc=%d\n", rc);
+    return rc;
+}
+#endif

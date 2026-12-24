@@ -5,7 +5,12 @@ import android.os.Bundle;
 import android.widget.Button;
 import android.widget.TextView;
 
-/** One UI style boot screen: progress ring + "Starting One UI 9.0". */
+/**
+ * One UI style boot screen. On first run it installs the bundled One UI 9.0 guest
+ * image automatically (no URL, no user choice needed), then boots the guest and
+ * hands over to the fullscreen guest display (which shows the guest's own boot
+ * animation from its framebuffer).
+ */
 public class BootActivity extends SamosActivity {
     private ProgressRingView ring;
     private TextView stage;
@@ -20,8 +25,7 @@ public class BootActivity extends SamosActivity {
             startActivity(new Intent(this, GuestDisplayActivity.class));
             finish();
         } else if (state == GuestBootManager.STATE_FAILED) {
-            action.setText(GuestBootManager.get(this).hasImage()
-                    ? R.string.boot_close : R.string.boot_setup);
+            action.setText(R.string.boot_close);
         }
     };
 
@@ -34,31 +38,23 @@ public class BootActivity extends SamosActivity {
         action = findViewById(R.id.boot_action);
 
         GuestBootManager gb = GuestBootManager.get(this);
-        action.setOnClickListener(v -> {
-            if (gb.hasImage() && gb.getState() != GuestBootManager.STATE_FAILED) {
-                finish();
-            } else if (gb.hasImage()) {
-                finish();
-            } else {
-                startActivity(new Intent(this, SetupActivity.class));
-                finish();
-            }
-        });
+        action.setOnClickListener(v -> finish());
 
-        if (!gb.hasImage()) {
-            stage.setText(R.string.boot_no_image);
-            action.setText(R.string.boot_setup);
-            ring.setProgress(0);
-            return;
-        }
         if (gb.getState() == GuestBootManager.STATE_RUNNING) {
+            // guest is already alive: straight to the display
             launchedDisplay = true;
             startActivity(new Intent(this, GuestDisplayActivity.class));
             finish();
             return;
         }
         gb.addListener(listener);
-        gb.boot();
+        if (!gb.hasImage()) {
+            // first run: auto-install the bundled image, then boot it
+            stage.setText(R.string.boot_installing);
+            gb.installAndBoot(listener);
+        } else if (gb.getState() != GuestBootManager.STATE_BOOTING) {
+            gb.boot();
+        }
     }
 
     @Override
